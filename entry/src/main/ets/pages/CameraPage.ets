@@ -6,22 +6,28 @@ import { PermissionUtils } from '../utils/PermissionUtils';
 import { GlobalContext } from '../utils/GlobalContext';
 import { Context } from '@kit.AbilityKit';
 
-/**
- * 闪光灯模式数据
- */
+// ─── 设计系统：仿 TestWifiSpeed 暗色赛博风格 ───
+const DS = {
+  bg: '#090B12',
+  accent: '#00A3C7',
+  accentGreen: '#00BD88',
+  accentOrange: '#FF8C3D',
+  accentPink: '#E8408A',
+  accentPurple: '#8E20C4',
+  recordingRed: '#FF3B30',
+  glassLight: 'rgba(255,255,255,0.13)',
+  glassMedium: 'rgba(255,255,255,0.06)',
+  glassBorder: 'rgba(255,255,255,0.12)',
+  whiteSecondary: 'rgba(255,255,255,0.62)',
+  whiteTertiary: 'rgba(255,255,255,0.40)',
+}
+
 class FlashModeItem {
   mode: number;
   text: string;
-
-  constructor(mode: number, text: string) {
-    this.mode = mode;
-    this.text = text;
-  }
+  constructor(mode: number, text: string) { this.mode = mode; this.text = text; }
 }
 
-/**
- * 相机主页面 — 使用 XComponentController 获取真实 surfaceId
- */
 @Entry
 @Component
 struct CameraPage {
@@ -36,9 +42,8 @@ struct CameraPage {
   @State showTimerIndicator: boolean = false;
   @State timerCountdown: number = 0;
   @State aspectMode: number = CameraConstants.ASPECT_RATIO_4_3;
-  @State previewAspectValue: number = 3 / 4;  // XComponent 宽/高
+  @State previewAspectValue: number = 3 / 4;
 
-  // XComponent 控制器 - 获取真实 surface ID
   private xComponentController: XComponentController = new XComponentController();
   private cameraVM: CameraViewModel = new CameraViewModel();
   private surfaceId: string = '';
@@ -47,7 +52,6 @@ struct CameraPage {
   private timerCountdownId: number = -1;
   private screenWidth: number = 0;
   private screenHeight: number = 0;
-  // 启动协调：surface 与 权限/初始化 两者都就绪后才启动预览
   private surfaceReady: boolean = false;
   private permissionsGranted: boolean = false;
 
@@ -66,20 +70,14 @@ struct CameraPage {
     this.cameraVM.setOnError((error: string) => {
       promptAction.showToast({ message: error, duration: 2000 });
     });
-
-    // 获取屏幕尺寸用于计算全屏预览比例
     const displayInfo: display.Display = display.getDefaultDisplaySync();
     this.screenWidth = displayInfo.width;
     this.screenHeight = displayInfo.height;
-
-    // 同步初始化 CameraManager（不依赖权限），避免与 XComponent.onLoad 时序竞态
     const context: Context | null = GlobalContext.getInstance().getContext() as Context | null;
     if (context) {
       this.cameraVM.initCamera(context);
       this.hasMultipleCameras = this.cameraVM.getCameraCount() > 1;
     }
-
-    // 请求权限
     const hasPermission: boolean = await PermissionUtils.checkAllPermissions();
     if (!hasPermission) {
       const granted: boolean = await PermissionUtils.requestAllPermissions();
@@ -92,16 +90,11 @@ struct CameraPage {
     this.tryStartPreview();
   }
 
-  /**
-   * 协调启动：surface 与 权限/初始化 都就绪后才启动预览
-   * 避免时序竞态导致 "CameraManager 未初始化"
-   */
   private tryStartPreview(): void {
     if (this.isCameraReady) return;
     if (!this.surfaceReady) return;
     if (!this.permissionsGranted) return;
     if (!this.surfaceId) return;
-
     this.cameraVM.startPreview(this.surfaceId).then(() => {
       this.isCameraReady = true;
       console.info('[CameraPage] 相机就绪');
@@ -116,7 +109,7 @@ struct CameraPage {
     await this.cameraVM.release();
   }
 
-  // ===== 操作 =====
+  // ─── 操作 (逻辑不变) ───
 
   private async onTakePhoto(): Promise<void> {
     if (!this.isCameraReady || this.isRecording) return;
@@ -181,15 +174,9 @@ struct CameraPage {
     promptAction.showToast({ message: msg });
   }
 
-  /**
-   * 切换画幅比例 (全屏 / 4:3 / 1:1)
-   * 更新预览显示比例并重建相机会话使用匹配的 Profile
-   */
   private async onAspectRatioChange(ratio: number): Promise<void> {
     if (ratio === this.aspectMode) return;
     this.aspectMode = ratio;
-
-    // 计算预览显示比例 (宽/高)
     if (ratio === CameraConstants.ASPECT_RATIO_FULL) {
       this.previewAspectValue = this.screenWidth / this.screenHeight;
     } else if (ratio === CameraConstants.ASPECT_RATIO_4_3) {
@@ -197,10 +184,7 @@ struct CameraPage {
     } else {
       this.previewAspectValue = 1.0;
     }
-
     promptAction.showToast({ message: `画幅: ${CameraConstants.ASPECT_RATIO_LABELS[ratio]}` });
-
-    // 重建相机会话
     if (this.surfaceId) {
       this.isCameraReady = false;
       await this.cameraVM.setAspectRatio(ratio, this.surfaceId);
@@ -208,7 +192,6 @@ struct CameraPage {
     }
   }
 
-  // ===== 计时器 =====
   private startRecordingTimer(): void {
     this.recordingTimerId = setInterval(() => {
       this.recordingSeconds++;
@@ -220,10 +203,11 @@ struct CameraPage {
   private clearRecordingTimer(): void { if (this.recordingTimerId !== -1) { clearInterval(this.recordingTimerId); this.recordingTimerId = -1; } }
   private clearTimerCountdown(): void { if (this.timerCountdownId !== -1) { clearInterval(this.timerCountdownId); this.timerCountdownId = -1; } }
 
-  // ===== UI =====
+  // ─── UI: 仿 TestWifiSpeed 暗色赛博风格 ───
+
   build() {
     Stack() {
-      // 相机预览 — 使用 XComponentController，宽高比跟随所选画幅
+      // ═══ 相机预览 ═══
       XComponent({
         id: 'cameraPreview',
         type: XComponentType.SURFACE,
@@ -232,91 +216,129 @@ struct CameraPage {
       })
         .width('100%')
         .aspectRatio(this.previewAspectValue)
-        .backgroundColor(Color.Black)
+        .backgroundColor(DS.bg)
         .onLoad(() => {
-          // 获取真实的 native surface ID
           this.surfaceId = this.xComponentController.getXComponentSurfaceId();
           this.surfaceReady = true;
           console.info(`[CameraPage] XComponent loaded, surfaceId: ${this.surfaceId}`);
-          // 协调启动预览（权限/初始化就绪后才会真正启动）
           this.tryStartPreview();
         })
-        .onDestroy(() => {
-          console.info('[CameraPage] XComponent destroyed');
-        })
+        .onDestroy(() => { console.info('[CameraPage] XComponent destroyed'); })
 
-      // 顶部工具栏
+      // ═══ 背景渐变叠加层 ═══
+      Column()
+        .width('100%').height('100%')
+        .linearGradient({
+          direction: GradientDirection.LeftTop,
+          colors: [
+            [DS.accent, 0.0],
+            ['#00A3C7', 0.24],
+            ['rgba(142,32,196,0.14)', 0.50],
+            ['transparent', 1.0]
+          ]
+        })
+        .hitTestBehavior(HitTestMode.None)
+
+      Column()
+        .width('100%').height('100%')
+        .linearGradient({
+          direction: GradientDirection.RightBottom,
+          colors: [
+            ['transparent', 0.0],
+            ['rgba(237,114,0,0.08)', 1.0]
+          ]
+        })
+        .hitTestBehavior(HitTestMode.None)
+
+      // ═══ 顶部工具栏 — 玻璃胶囊 ═══
       Column() {
         Row() {
-          Button(this.flashModeText)
-            .fontSize(12).fontColor(Color.White)
-            .width(44).height(32).borderRadius(16)
-            .backgroundColor('rgba(0,0,0,0.4)')
+          // 闪光灯
+          Button() { this.glassChip(this.flashIcon(), this.flashModeText) }
+            .backgroundColor(Color.Transparent)
             .onClick(() => this.onFlashModeChange())
 
           Blank()
 
+          // 录像指示器
           if (this.isRecording) {
             Row() {
-              Circle({ width: 7, height: 7 }).fill(Color.Red)
-              Text(this.recordingTimeText).fontSize(16).fontColor(Color.White).margin({ left: 4 })
+              Circle({ width: 7, height: 7 }).fill(DS.recordingRed)
+              Text(this.recordingTimeText)
+                .fontSize(14).fontColor(Color.White).fontWeight(FontWeight.Bold)
+                .fontFamily('monospace')
+                .margin({ left: 5 })
             }
-            .padding({ left: 10, right: 10, top: 3, bottom: 3 })
-            .borderRadius(10).backgroundColor('rgba(255,0,0,0.4)')
+            .padding({ left: 12, right: 12, top: 5, bottom: 5 })
+            .borderRadius(16)
+            .backgroundColor(DS.glassLight)
+            .border({ width: 1, color: 'rgba(255,59,48,0.35)', radius: 16 })
           }
 
           Blank()
 
-          Button(this.timerDuration === 0 ? '定时' : `${this.timerDuration}s`)
-            .fontSize(12)
-            .fontColor(this.timerDuration > 0 ? '#FFD700' : Color.White)
-            .width(44).height(32).borderRadius(16)
-            .backgroundColor('rgba(0,0,0,0.4)')
-            .onClick(() => this.onTimerToggle())
+          // 定时
+          Button() {
+            this.glassChip('⏱', this.timerDuration === 0 ? '定时' : `${this.timerDuration}s`)
+          }
+          .backgroundColor(Color.Transparent)
+          .onClick(() => this.onTimerToggle())
 
-          Blank()
-
-          Button('切换')
-            .fontSize(12).fontColor(Color.White)
-            .width(44).height(32).borderRadius(16)
-            .backgroundColor('rgba(0,0,0,0.4)')
-            .visibility(this.hasMultipleCameras ? Visibility.Visible : Visibility.Hidden)
+          // 切换摄像头
+          if (this.hasMultipleCameras) {
+            Button() {
+              this.glassChip('🔄', '切换')
+            }
+            .backgroundColor(Color.Transparent)
             .onClick(() => this.onSwitchCamera())
+          }
         }
-        .width('100%').padding({ left: 12, right: 12 })
+        .width('100%').padding({ left: 14, right: 14 }).justifyContent(FlexAlign.SpaceBetween)
       }
-      .position({ x: 0, y: 0 }).width('100%').padding({ top: 40 })
+      .position({ x: 0, y: 0 }).width('100%').padding({ top: 44 })
 
-      // 画幅选择器 (全屏 / 4:3 / 1:1)
-      Row({ space: 6 }) {
+      // ═══ 画幅选择器 — 玻璃药丸 ═══
+      Row({ space: 8 }) {
         ForEach(CameraConstants.ASPECT_RATIO_LABELS, (label: string, idx: number) => {
           Text(label)
             .fontSize(12)
-            .fontColor(this.aspectMode === idx ? Color.Black : Color.White)
+            .fontColor(this.aspectMode === idx ? Color.White : DS.whiteSecondary)
             .fontWeight(this.aspectMode === idx ? FontWeight.Bold : FontWeight.Normal)
-            .padding({ left: 10, right: 10, top: 4, bottom: 4 })
-            .borderRadius(12)
-            .backgroundColor(this.aspectMode === idx ? '#FFD700' : 'rgba(0,0,0,0.4)')
+            .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+            .borderRadius(16)
+            .backgroundColor(this.aspectMode === idx ? DS.accent : DS.glassMedium)
+            .border({
+              width: this.aspectMode === idx ? 0 : 1,
+              color: DS.glassBorder,
+              radius: 16
+            })
             .onClick(() => this.onAspectRatioChange(idx))
         }, (label: string, idx: number) => `${label}-${idx}`)
       }
       .position({ x: '50%', y: 90 })
       .translate({ x: '-50%' })
 
-      // 定时倒计时
+      // ═══ 定时倒计时遮罩 ═══
       if (this.showTimerIndicator) {
         Column() {
-          Text(`${this.timerCountdown}`).fontSize(80).fontColor(Color.White).fontWeight(FontWeight.Bold)
+          Text(`${this.timerCountdown}`)
+            .fontSize(80)
+            .fontColor(Color.White)
+            .fontWeight(FontWeight.Bold)
+            .fontFamily('monospace')
         }
         .width('100%').height('100%')
         .justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
-        .backgroundColor('rgba(0,0,0,0.3)')
+        .backgroundColor('rgba(9,11,18,0.88)')
       }
 
-      // 底部控制栏
+      // ═══ 底部控制栏 ═══
       Column() {
+        // 变焦滑块
         Row() {
-          Text('W').fontSize(10).fontColor(Color.White).opacity(0.5)
+          Text('W')
+            .fontSize(11).fontColor(DS.whiteTertiary).fontWeight(FontWeight.Bold)
+            .opacity(0.6)
           Slider({
             value: this.zoomValue,
             min: CameraConstants.ZOOM_MIN,
@@ -324,65 +346,135 @@ struct CameraPage {
             step: CameraConstants.ZOOM_STEP,
             style: SliderStyle.OutSet,
           })
-            .width('70%').blockColor(Color.White)
-            .trackColor('rgba(255,255,255,0.3)').selectedColor(Color.White)
+            .width('72%')
+            .blockColor(Color.White)
+            .trackColor('rgba(255,255,255,0.12)')
+            .selectedColor(DS.accent)
+            .blockSize({ width: 22, height: 22 })
             .onChange((value: number) => this.onZoomChange(value))
-          Text('T').fontSize(10).fontColor(Color.White).opacity(0.5)
+          Text('T')
+            .fontSize(11).fontColor(DS.whiteTertiary).fontWeight(FontWeight.Bold)
+            .opacity(0.6)
         }
-        .width('90%').justifyContent(FlexAlign.Center).margin({ bottom: 8 })
+        .width('100%').justifyContent(FlexAlign.Center).margin({ bottom: 14 })
 
+        // 快门按键行 — 玻璃面板
         Row() {
-          Button() {
-            Column().width(44).height(44).borderRadius(4)
-              .border({ width: 1, color: 'rgba(255,255,255,0.5)' })
-              .backgroundColor('rgba(255,255,255,0.15)')
-          }.width(48).height(48).backgroundColor(Color.Transparent)
+          // 左侧：占位
+          Row().width(48).height(48)
 
           Blank()
 
-          Button() {
-            if (this.isRecording) {
-              Rect().width(22).height(22).fill(Color.Red).borderRadius(3)
-            } else {
-              Circle().width(64).height(64).fill(Color.White)
+          // 中央快门 — 玻璃底座 + 渐变快门
+          Stack() {
+            // 玻璃面板底座
+            Circle()
+              .width(86).height(86)
+              .fill(DS.glassLight)
+              .border({ width: 1, color: DS.glassBorder, radius: 43 })
+
+            // 快门按钮本体
+            Button() {
+              if (this.isRecording) {
+                Rect()
+                  .width(24).height(24)
+                  .fill(Color.White)
+                  .borderRadius(5)
+              } else {
+                Circle()
+                  .width(62).height(62)
+                  .fill(Color.White)
+              }
             }
+            .width(this.isRecording ? 68 : 80)
+            .height(this.isRecording ? 68 : 80)
+            .borderRadius(this.isRecording ? 12 : 40)
+            .backgroundColor(this.isRecording ? DS.recordingRed : Color.Transparent)
+            .border(
+              this.isRecording
+                ? { width: 0, color: Color.Transparent, radius: 12 }
+                : { width: 3, color: Color.White, radius: 40 }
+            )
+            .onClick(() => {
+              if (this.isRecording) { this.onToggleRecording(); }
+              else { this.onTakePhoto(); }
+            })
+            .gesture(
+              LongPressGesture({ repeat: false, duration: 500 })
+                .onAction(() => { if (!this.isRecording) this.onToggleRecording(); })
+                .onActionEnd(() => { if (this.isRecording) this.onToggleRecording(); })
+            )
           }
-          .width(this.isRecording ? 66 : 76).height(this.isRecording ? 66 : 76)
-          .borderRadius(this.isRecording ? 10 : 38)
-          .backgroundColor(this.isRecording ? '#FF4444' : Color.Transparent)
-          .border({ width: 3, color: Color.White, radius: 38 })
-          .onClick(() => {
-            if (this.isRecording) { this.onToggleRecording(); }
-            else { this.onTakePhoto(); }
-          })
-          .gesture(
-            LongPressGesture({ repeat: false, duration: 500 })
-              .onAction(() => { if (!this.isRecording) this.onToggleRecording(); })
-              .onActionEnd(() => { if (this.isRecording) this.onToggleRecording(); })
-          )
 
           Blank()
+
+          // 右侧：占位
           Row().width(48).height(48)
         }
         .width('100%').justifyContent(FlexAlign.SpaceAround).alignItems(VerticalAlign.Center)
 
-        Text(this.isRecording ? '录像中...' : '点击拍照 | 长按录像')
-          .fontSize(11).fontColor(Color.White).opacity(0.4)
-          .margin({ top: 10, bottom: 6 })
+        // 提示文字
+        Text(this.isRecording ? '● 录像中' : '点击拍照  ·  长按录像')
+          .fontSize(12)
+          .fontColor(this.isRecording ? DS.recordingRed : DS.whiteTertiary)
+          .fontWeight(this.isRecording ? FontWeight.Bold : FontWeight.Normal)
+          .margin({ top: 12, bottom: 8 })
+          .opacity(0.7)
       }
       .position({ x: 0, y: '100%' }).translate({ x: 0, y: -210 }).width('100%')
 
-      // 加载提示
+      // ═══ 加载/启动画面 ═══
       if (!this.isCameraReady) {
         Column() {
-          LoadingProgress().width(36).height(36).color(Color.White)
-          Text('启动相机...').fontSize(14).fontColor(Color.White).margin({ top: 12 })
+          LoadingProgress()
+            .width(42).height(42)
+            .color(DS.accent)
+          Text('启动相机...')
+            .fontSize(14)
+            .fontColor(DS.whiteSecondary)
+            .fontWeight(FontWeight.Medium)
+            .margin({ top: 16 })
         }
         .width('100%').height('100%')
         .justifyContent(FlexAlign.Center).alignItems(HorizontalAlign.Center)
-        .backgroundColor(Color.Black)
+        .backgroundColor(DS.bg)
+        .linearGradient({
+          direction: GradientDirection.Top,
+          colors: [
+            [DS.accent, 0.0],
+            ['rgba(0,163,199,0.18)', 0.4],
+            ['rgba(142,32,196,0.08)', 0.8],
+            [DS.bg, 1.0]
+          ]
+        })
       }
     }
-    .width('100%').height('100%').backgroundColor(Color.Black)
+    .width('100%').height('100%').backgroundColor(DS.bg)
+  }
+
+  // ─── 辅助方法 ───
+
+  /**
+   * 玻璃胶囊 — 仿 TestWifiSpeed 面板风格
+   */
+  @Builder
+  glassChip(icon: string, text: string) {
+    Row() {
+      Text(icon).fontSize(13)
+      Text(text).fontSize(12).fontColor(Color.White).margin({ left: 4 })
+    }
+    .padding({ left: 10, right: 10, top: 5, bottom: 5 })
+    .borderRadius(16)
+    .backgroundColor(DS.glassMedium)
+    .border({ width: 1, color: DS.glassBorder, radius: 16 })
+  }
+
+  private flashIcon(): string {
+    switch (this.flashModes[this.currentFlashIndex].mode) {
+      case CameraConstants.FLASH_MODE_ON: return '⚡';
+      case CameraConstants.FLASH_MODE_AUTO: return '✨';
+      case CameraConstants.FLASH_MODE_TORCH: return '🔦';
+      default: return '◌';
+    }
   }
 }
