@@ -26,16 +26,18 @@ export class FileUtils {
         type === 'video' ? 'mp4' : 'jpg'
       );
 
-      // 复制文件内容
-      const srcFile = fileIo.openSync(sourceUri, fileIo.OpenMode.READ_ONLY);
-      const stat = fileIo.statSync(sourceUri);
-      const buffer = new ArrayBuffer(stat.size);
-      fileIo.readSync(srcFile.fd, buffer);
-      fileIo.closeSync(srcFile);
-
-      const dstFile = fileIo.openSync(uri, fileIo.OpenMode.WRITE_ONLY);
-      fileIo.writeSync(dstFile.fd, buffer);
-      fileIo.closeSync(dstFile);
+      // 直接在文件描述符之间异步复制，避免整段视频读入内存
+      const srcFile: fileIo.File = await fileIo.open(sourceUri, fileIo.OpenMode.READ_ONLY);
+      try {
+        const dstFile: fileIo.File = await fileIo.open(uri, fileIo.OpenMode.WRITE_ONLY);
+        try {
+          await fileIo.copyFile(srcFile.fd, dstFile.fd);
+        } finally {
+          await fileIo.close(dstFile);
+        }
+      } finally {
+        await fileIo.close(srcFile);
+      }
 
       console.info(`[FileUtils] ${type} 已保存: ${uri}`);
       return uri;
