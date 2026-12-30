@@ -353,13 +353,9 @@ export class CameraViewModel {
       this.isRecording = false;
       console.info('[CameraVM] 录像已停止');
 
-      // 2. 保存视频到相册
-      if (this.videoOutputFilePath) {
-        const savedUri = await FileUtils.saveMediaToGallery(this.videoOutputFilePath, 'video');
-        if (savedUri && this.onVideoRecordCallback) {
-          this.onVideoRecordCallback(savedUri);
-        }
-      }
+      // 2. 开始保存视频，先清理本次录制资源再等待复制完成
+      const saveTask: Promise<string> = this.videoOutputFilePath ?
+        FileUtils.saveMediaToGallery(this.videoOutputFilePath, 'video') : Promise.resolve('');
 
       // 3. 从会话中移除 VideoOutput
       if (this.captureSession && this.videoOutput) {
@@ -379,6 +375,11 @@ export class CameraViewModel {
       }
 
       this.cleanupVideoResources();
+
+      const savedUri: string = await saveTask;
+      if (savedUri && this.onVideoRecordCallback) {
+        this.onVideoRecordCallback(savedUri);
+      }
     } catch (err) {
       const error = err as BusinessError;
       console.error(`[CameraVM] 停止录像失败: ${error.message}`);
